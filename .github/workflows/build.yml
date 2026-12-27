@@ -21,6 +21,14 @@ jobs:
           plutil -replace MWDAT.ClientToken -string "" "$PLIST"
           plutil -lint "$PLIST"
 
+      - name: Trece aplicatia pe limba romana
+        run: |
+          cd ClaudeVision/ios/ClaudeVision
+          perl -pi -e 's/"en-IN"/"ro-RO"/; s/"en-US"/"ro-RO"/; s/quality == \.enhanced/quality != .default/; s/requiresOnDeviceRecognition = true/requiresOnDeviceRecognition = false/' Services/SpeechManager.swift
+          perl -pi -e 's/wakeWords = \["jarvis",/wakeWords = ["jarvis", "jarviz", "giarvis", "gearvis", "gervis",/' ViewModels/SessionViewModel.swift
+          test "$(grep -c '"ro-RO"' Services/SpeechManager.swift)" = "3"
+          grep -q '"giarvis"' ViewModels/SessionViewModel.swift
+
       - name: Construieste aplicatia
         run: |
           set -o pipefail
