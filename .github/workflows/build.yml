@@ -29,6 +29,46 @@ jobs:
           test "$(grep -c '"ro-RO"' Services/SpeechManager.swift)" = "3"
           grep -q '"giarvis"' ViewModels/SessionViewModel.swift
 
+      - name: Repara microfonul, imaginea si conexiunile duble
+        run: |
+          python3 - <<'SFARSIT'
+          import re,sys
+          B="ClaudeVision/ios/ClaudeVision/"
+          def sub(f,pairs):
+              p=B+f; s=open(p,encoding="utf-8").read()
+              for a,b in pairs:
+                  if s.count(a)<1: sys.exit("Nu gasesc in "+f+": "+a[:60])
+                  s=s.replace(a,b,1)
+              open(p,"w",encoding="utf-8").write(s)
+          sub("Services/ClaudeBridge.swift",[
+           ('        let wsURL = config.wsURL\n','        let old = webSocket\n        webSocket = nil\n        old?.cancel(with: .goingAway, reason: nil)\n\n        let wsURL = config.wsURL\n'),
+           ('        webSocket?.receive { [weak self] result in\n            guard let self else { return }','        let current = webSocket\n        current?.receive { [weak self] result in\n            guard let self, self.webSocket === current else { return }'),
+           ('        DispatchQueue.main.async { [weak self] in\n            self?.isConnected = false\n            self?.attemptReconnect()','        DispatchQueue.main.async { [weak self] in\n            guard let self, self.webSocket === webSocketTask else { return }\n            self.isConnected = false\n            self.attemptReconnect()'),
+          ])
+          sub("Services/RayBanManager.swift",[
+           ('            resolution: .high,\n            frameRate: 30','            resolution: .medium,\n            frameRate: 7'),
+          ])
+          sub("Services/SpeechManager.swift",[
+           ('        request.addsPunctuation = true\n','        request.addsPunctuation = true\n        request.contextualStrings = ["Ion", "Ioane", "Ion, ce vezi", "Jarvis"]\n'),
+          ])
+          sub("ViewModels/SessionViewModel.swift",[
+           ('wakeWords = ["jarvis",','wakeWords = ["jarvis", "jarviș", "jarviz", "giarvis", "gearvis", "gervis", "gervais", "harvis", "garvis", "iarvis", "jarfis", "jarvi", "asistent", "ion", "ioane", "ioan",'),
+           ('            if let r = lower.range(of: w) {','            if let r = text.range(of: "(?<!\\\\p{L})" + w + "(?!\\\\p{L})", options: [.regularExpression, .caseInsensitive]) {'),
+           ('        let lower = text.lowercased()\n        for w in','        for w in'),
+          ])
+          f="Services/AudioSessionManager.swift"
+          sub(f,[
+           ('        let session = AVAudioSession.sharedInstance()\n','        let session = AVAudioSession.sharedInstance()\n\n        if UserDefaults.standard.bool(forKey: "usePhoneMic") {\n            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])\n            try session.setActive(true)\n            if let mic = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {\n                try? session.setPreferredInput(mic)\n            }\n            return\n        }\n'),
+           ('    func routeToBluetoothMicIfAvailable() {\n','    func routeToBluetoothMicIfAvailable() {\n        guard !UserDefaults.standard.bool(forKey: "usePhoneMic") else { return }\n'),
+          ])
+          s=open(B+"Views/SettingsView.swift",encoding="utf-8").read()
+          sub("Views/SettingsView.swift",[
+           ('    let onConnectGlasses: () -> Void\n','    let onConnectGlasses: () -> Void\n    @AppStorage("usePhoneMic") private var usePhoneMic = false\n'),
+           ('    private var voiceSection: some View {\n        Section {\n','    private var voiceSection: some View {\n        Section {\n            Toggle("Microfonul telefonului", isOn: $usePhoneMic)\n\n'),
+          ])
+          print("Modificari aplicate")
+          SFARSIT
+
       - name: Construieste aplicatia
         run: |
           set -o pipefail
@@ -55,7 +95,7 @@ jobs:
       - name: Salveaza aplicatia
         uses: actions/upload-artifact@v7
         with:
-          name: VisionClaude
+          name: VisionClaude-reparat
           path: VisionClaude.ipa
           if-no-files-found: error
 
