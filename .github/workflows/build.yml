@@ -1,0 +1,60 @@
+name: Construieste aplicatia
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Copiaza codul
+        uses: actions/checkout@v7
+
+      - name: Pregateste setarile Meta pentru Developer Mode
+        run: |
+          PLIST=ClaudeVision/ios/ClaudeVision/Info.plist
+          plutil -replace MWDAT.MetaAppID -string "0" "$PLIST"
+          plutil -replace MWDAT.ClientToken -string "" "$PLIST"
+          plutil -lint "$PLIST"
+
+      - name: Construieste aplicatia
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild build \
+            -project ClaudeVision/ios/ClaudeVision.xcodeproj \
+            -scheme ClaudeVision \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            IPHONEOS_DEPLOYMENT_TARGET=17.2 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" 2>&1 | tee build.log
+
+      - name: Impacheteaza aplicatia
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ClaudeVision.app Payload/
+          zip -qry VisionClaude.ipa Payload
+          ls -lh VisionClaude.ipa
+
+      - name: Salveaza aplicatia
+        uses: actions/upload-artifact@v7
+        with:
+          name: VisionClaude
+          path: VisionClaude.ipa
+          if-no-files-found: error
+
+      - name: Arata erorile
+        if: failure()
+        run: |
+          echo "### Erori" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|BUILD FAILED" build.log | sort -u | head -30 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
